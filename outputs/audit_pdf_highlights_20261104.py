@@ -25,6 +25,20 @@ def key(d):
     return tuple(nfc(d[k]) for k in ('corpus', 'relpath', 'keyword', 'expression', 'matched', 'tier', 'line', 'page', 'grade'))
 
 
+def unaudited_books(log, rows):
+    """Workbook books this audit never opens: OCR-skipped (failed_books) or absent from the log.
+
+    Their rows stay shown=0 and also sit in unresolved.csv, so the inventory comparison
+    alone would pass; the plan asks for every PDF to be checked.
+    """
+    failed = {(b['corpus'], nfc(b['relpath'])) for b in log.get('failed_books') or []}
+    problems = [f'OCR 실패로 건너뛴 권: {c} {p}' for c, p in sorted(failed)]
+    audited = {(b['corpus'], nfc(b['relpath'])) for b in log['books']}
+    expected = {(r['corpus'], nfc(r['relpath'])) for r in rows}
+    problems += [f'감사하지 않은 권: {c} {p}' for c, p in sorted(expected - audited - failed)]
+    return problems
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     log = json.loads((ROOT / 'data/highlighted/highlight_log.json').read_text())
@@ -101,6 +115,7 @@ def main():
                 failures.append(rel)
         books.append(dict(corpus=b['corpus'], book=nfc(source.stem), excel=len(group), highlights=new, missing=missing, shared=shared, unique_keyword_positions=len(geometries), coincident_extra=new-len(geometries), ocr=ocr, moved=moved, color_errors=bad_color, pages=b['pdf_pages'], original_prefix_preserved=original_preserved, pdf=rel, pdf_sha256=hashlib.sha256(target.read_bytes()).hexdigest(), source_sha256=hashlib.sha256(source.read_bytes()).hexdigest()))
         print(f"{len(books)}/95 {b['corpus']}: {len(group)} = {new} + {missing}", flush=True)
+    failures.extend(unaudited_books(log, rows))
     unresolved = list(csv.DictReader((ROOT/'data/highlighted/unresolved.csv').open(encoding='utf-8-sig')))
     missing = [r for r in rows if not r['shown']]
     if supplement:

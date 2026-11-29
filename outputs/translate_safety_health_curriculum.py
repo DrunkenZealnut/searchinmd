@@ -20,6 +20,10 @@ URL_RE = re.compile(r"(?:https?://|www\.)[^\s)<>]+")
 PLACEHOLDER = "ZZKEEP{n}ZZ"
 
 
+class TranslationError(RuntimeError):
+    """Every translation service failed for a piece of text."""
+
+
 def google_translate(text: str) -> str:
     if not text.strip():
         return text
@@ -90,7 +94,8 @@ def google_translate(text: str) -> str:
                     return value
             except Exception:
                 time.sleep(1.0 * (attempt + 1))
-        return part
+        # 원문을 번역 결과처럼 돌려주면 캐시에 남아 다음 실행이 다시 번역하지 않는다.
+        raise TranslationError(f"translation failed for {len(part)} characters")
 
     # Requests are independent; parallelism keeps a long curriculum practical.
     with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, len(parts) or 1)) as pool:
@@ -203,15 +208,27 @@ def main():
         return key, translated, [(entry[0], restore(piece, entry[2])) for entry, piece in zip(group, pieces)]
 
     results = {}
+    failed = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=24) as pool:
-        futures = [pool.submit(one, group) for group in groups]
+        futures = {pool.submit(one, group): group for group in groups}
         for n, future in enumerate(concurrent.futures.as_completed(futures), 1):
-            key, translated, translated_lines = future.result()
+            try:
+                key, translated, translated_lines = future.result()
+            except TranslationError:
+                # Only successful translations reach the cache; a rerun retries the rest.
+                failed.append(futures[future][0][0] + 1)
+                continue
             cache[key] = translated
             results.update(translated_lines)
             if n % 20 == 0:
                 cache_path.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
                 print(f"translated {n}/{len(groups)} groups", file=sys.stderr)
+    if failed:
+        cache_path.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
+        raise SystemExit(
+            f"{len(failed)} of {len(groups)} groups failed to translate (first at line {min(failed)}); "
+            f"{dest} was not written. Successful groups are cached; rerun to retry the rest."
+        )
     output = []
     for idx, original in enumerate(lines):
         output.append(original if should_keep(original) else results[idx])

@@ -447,6 +447,9 @@ def chart_images(data: dict) -> dict[str, bytes]:
 
 
 def write_package(source: Path, output: Path, section: bytes, images: dict[str, bytes]) -> None:
+    # 원본은 백업이 없다 — 같은 파일(심볼릭 링크·하드 링크 포함)에는 쓰지 않는다.
+    if output.exists() and output.samefile(source):
+        raise ValueError(f"출력 경로가 원본 파일과 같습니다: {output}")
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=output.parent, suffix=".hwpx", delete=False) as temporary:
         temporary_path = Path(temporary.name)
