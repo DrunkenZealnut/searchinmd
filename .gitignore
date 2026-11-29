@@ -38,6 +38,21 @@ venv/
 
 # bkit-codex
 .bkit-codex/
+# bkit-codex 가 만드는 로컬 도구 설정·상태 — 연구 산출물이 아니다
+/.agents/
+/.codex/
+/AGENTS.md
+/docs/.pdca-status.json
+
+# 참고 문헌 원본·번역본(사진·PDF 36MB, 저작물) — data/ 와 같은 이유로 로컬 보관
+/참고자료/
+# PDF 형광펜 검수 결과물(검수표 xlsx·화면 캡처 76MB) — data/highlighted/ 산출물의 부속물
+/outputs/pdf-highlight-verification-20261104/
+# audit_hwpx_refresh_20260910.py 가 docs/ 아래에 쓰는 것 중 보고서 본문·표 전체(설문 표·교정 메모 포함)를
+# 담은 셋 — hwpx_results_refresh.py 의 review_text.html 과 같은 이유로 비추적. keyword-recount.md·image*.png 는 추적한다
+/docs/03-analysis/data/hwpx-refresh-audit-20260910/evidence.json
+/docs/03-analysis/data/hwpx-refresh-audit-20260910/report-body-no-memos.txt
+/docs/03-analysis/data/hwpx-refresh-audit-20260910/report-paragraphs.txt
 
 # 원본 마크다운·이미지·PDF (연구책임자 지정 정본 소스, 659MB) — data/ 와 같은 이유로 비추적
 /data_source/
