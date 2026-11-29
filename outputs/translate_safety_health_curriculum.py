@@ -24,6 +24,20 @@ class TranslationError(RuntimeError):
     """Every translation service failed for a piece of text."""
 
 
+def mymemory_text(data: dict) -> str | None:
+    """Return MyMemory's translation, or None for an error delivered inside HTTP 200.
+
+    Quota exhaustion and rejected requests come back as HTTP 200 with the error
+    message in translatedText, so the status fields decide, not the HTTP code.
+    """
+    if str(data.get("responseStatus")) != "200" or data.get("quotaFinished"):
+        return None
+    value = (data.get("responseData") or {}).get("translatedText")
+    if not value or value.startswith(("QUERY LENGTH LIMIT", "MYMEMORY WARNING")):
+        return None
+    return value
+
+
 def google_translate(text: str) -> str:
     if not text.strip():
         return text
@@ -89,9 +103,11 @@ def google_translate(text: str) -> str:
                 )
                 with urllib.request.urlopen(req, timeout=30) as response:
                     data = json.loads(response.read().decode("utf-8"))
-                value = data.get("responseData", {}).get("translatedText")
-                if value and not value.startswith("QUERY LENGTH LIMIT"):
+                value = mymemory_text(data)
+                if value is not None:
                     return value
+                if data.get("quotaFinished"):
+                    break  # retrying cannot help until the daily quota resets
             except Exception:
                 time.sleep(1.0 * (attempt + 1))
         # 원문을 번역 결과처럼 돌려주면 캐시에 남아 다음 실행이 다시 번역하지 않는다.

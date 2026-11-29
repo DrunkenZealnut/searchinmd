@@ -94,5 +94,41 @@ class UpdateHwpxReportTest(unittest.TestCase):
             self.assertIn("원본 보존", changes.read_text(encoding="utf-8"))
 
 
+class WritePackageGuardTest(unittest.TestCase):
+    """No data/ needed: the original HWPX must never be the output."""
+
+    def make_source(self, directory):
+        source = directory / "source.hwpx"
+        with zipfile.ZipFile(source, "w") as archive:
+            archive.writestr("mimetype", "application/hwp+zip")
+            archive.writestr("Contents/section0.xml", "<old/>")
+        return source
+
+    def test_refuses_to_overwrite_the_source(self):
+        from update_hwpx_report import write_package
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            temporary = Path(temporary_directory)
+            source = self.make_source(temporary)
+            before = source.read_bytes()
+            (temporary / "link.hwpx").symlink_to(source)
+            for target in (source, temporary / "." / "source.hwpx", temporary / "link.hwpx"):
+                with self.assertRaises(ValueError):
+                    write_package(source, target, b"<new/>", {})
+            self.assertEqual(source.read_bytes(), before)
+
+    def test_writes_a_different_output(self):
+        from update_hwpx_report import write_package
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            temporary = Path(temporary_directory)
+            source = self.make_source(temporary)
+            output = temporary / "out" / "report.hwpx"
+            write_package(source, output, b"<new/>", {})
+            with zipfile.ZipFile(output) as archive:
+                self.assertEqual(archive.namelist()[0], "mimetype")
+                self.assertEqual(archive.read("Contents/section0.xml"), b"<new/>")
+
+
 if __name__ == "__main__":
     unittest.main()
